@@ -1,0 +1,224 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String    @id @default(cuid())
+  phone             String    @unique
+  email             String?   @unique
+  password          String?
+  firstName         String?
+  lastName          String?
+  profileImage      String?
+  isVerified        Boolean   @default(false)
+  lastLoginAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relations
+  bookings          Booking[]
+  payments          Payment[]
+  reviews           Review[]
+  notifications     Notification[]
+  otp               OTP?
+
+  @@index([phone])
+  @@index([email])
+}
+
+model OTP {
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  code      String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Destination {
+  id            String    @id @default(cuid())
+  name          String
+  description   String    @db.Text
+  country       String
+  city          String
+  image         String
+  rating        Float     @default(0)
+  reviewCount   Int       @default(0)
+  price         Decimal   @db.Decimal(10, 2)
+  duration      Int       // in days
+  highlights    String[]
+  bestTime      String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  packages      Package[]
+  reviews       Review[]
+
+  @@index([country])
+  @@index([city])
+}
+
+model Package {
+  id              String    @id @default(cuid())
+  name            String
+  description     String    @db.Text
+  destinationId   String
+  price           Decimal   @db.Decimal(10, 2)
+  discount        Decimal   @db.Decimal(5, 2) @default(0)
+  duration        Int       // in days
+  maxPeople       Int
+  currentBookings Int       @default(0)
+  image           String
+  itinerary       String    @db.Text
+  inclusions      String[]
+  exclusions      String[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  destination     Destination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+  bookings        Booking[]
+  reviews         Review[]
+
+  @@index([destinationId])
+}
+
+model Booking {
+  id              String    @id @default(cuid())
+  userId          String
+  packageId       String
+  startDate       DateTime
+  endDate         DateTime
+  numberOfPeople  Int
+  totalPrice      Decimal   @db.Decimal(10, 2)
+  status          BookingStatus @default(PENDING)
+  specialRequests String?   @db.Text
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  package         Package   @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  payment         Payment?
+  notification    Notification?
+
+  @@index([userId])
+  @@index([packageId])
+  @@index([status])
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+model Payment {
+  id              String    @id @default(cuid())
+  bookingId       String    @unique
+  userId          String
+  amount          Decimal   @db.Decimal(10, 2)
+  currency        String    @default("USD")
+  status          PaymentStatus @default(PENDING)
+  stripePaymentId String?   @unique
+  paymentMethod   String?
+  transactionId   String?   @unique
+  failureReason   String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  booking         Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([bookingId])
+  @@index([status])
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+model Review {
+  id          String    @id @default(cuid())
+  userId      String
+  packageId   String
+  destinationId String
+  rating      Int       // 1-5
+  title       String
+  comment     String    @db.Text
+  helpful     Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  package     Package   @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  destination Destination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([packageId])
+  @@index([destinationId])
+  @@index([rating])
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  userId      String
+  bookingId   String?
+  type        NotificationType
+  title       String
+  message     String    @db.Text
+  isRead      Boolean   @default(false)
+  actionUrl   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking     Booking?  @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+enum NotificationType {
+  BOOKING_CONFIRMED
+  PAYMENT_RECEIVED
+  BOOKING_CANCELLED
+  TRIP_REMINDER
+  REVIEW_REQUEST
+  PROMOTIONAL
+  SYSTEM
+}
+
+model AdminLog {
+  id          String    @id @default(cuid())
+  action      String
+  details     String    @db.Text
+  userId      String?
+  ipAddress   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([createdAt])
+}
